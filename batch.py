@@ -194,9 +194,10 @@ def main() -> int:
             meta, page_url = process_reel(url)
             tg_reply(chat_id, f"Saved under {meta['category']}\n{meta['title']}\n\n"
                               f"{meta['summary']}\n\n{page_url}")
-        except subprocess.CalledProcessError:
-            tg_reply(chat_id, "Couldn't download that reel (private, or Instagram "
-                              "needs login cookies).")
+        except subprocess.CalledProcessError as e:
+            err_lines = [l for l in (e.stderr or "").splitlines() if l.strip()]
+            reason = err_lines[-1][:300] if err_lines else "unknown error"
+            tg_reply(chat_id, f"Couldn't download that reel.\nReason: {reason}")
         except Exception as e:
             log.error("failed: %s", type(e).__name__)
             tg_reply(chat_id, f"Failed: {type(e).__name__}: {str(e)[:200]}")
