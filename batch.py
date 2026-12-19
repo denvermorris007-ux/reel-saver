@@ -50,9 +50,13 @@ def tg_get_updates(offset: int | None = None) -> list[dict]:
 
 
 def tg_reply(chat_id: int, text: str) -> None:
-    requests.post(f"{TG}/sendMessage",
-                  json={"chat_id": chat_id, "text": text, "disable_web_page_preview": True},
-                  timeout=30)
+    r = requests.post(f"{TG}/sendMessage",
+                      json={"chat_id": chat_id, "text": text, "disable_web_page_preview": True},
+                      timeout=30)
+    if not r.ok:
+        log.error("Telegram sendMessage failed: %s %s", r.status_code, r.text[:200])
+    else:
+        log.info("reply sent")
 
 
 def tg_confirm(update_id: int) -> None:
@@ -171,9 +175,10 @@ def main() -> int:
         text = msg.get("text") or ""
 
         if user_id != ALLOWED_USER_ID:
-            if text.strip() == "/start" and chat_id:
-                tg_reply(chat_id, f"Your Telegram user id is {user_id}. "
-                                  "Put it in ALLOWED_USER_ID to activate the bot.")
+            log.info("message from a user who is not allowed")
+            if chat_id:
+                tg_reply(chat_id, f"Not authorized. Your Telegram user id is {user_id}. "
+                                  "Put exactly this number in the ALLOWED_USER_ID secret.")
             tg_confirm(u["update_id"])
             continue
 
