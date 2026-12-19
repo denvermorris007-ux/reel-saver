@@ -28,7 +28,7 @@ AIRTABLE_TOKEN = os.environ["AIRTABLE_TOKEN"]
 AIRTABLE_BASE_ID = os.environ["AIRTABLE_BASE_ID"]
 AIRTABLE_TABLE = os.environ.get("AIRTABLE_TABLE", "Reels")
 COOKIES_FILE = os.environ.get("INSTAGRAM_COOKIES_FILE", "")
-LLM_MODEL = os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")  # free on Groq
+LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")  # on Groq
 
 TG = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}"
 URL_RE = re.compile(r"https?://[^\s]+")
@@ -119,16 +119,30 @@ def categorize(transcript: str, categories: list[str]) -> dict:
         "only create a new category if none fits.\n\n"
         f"Transcript:\n{transcript[:8000]}"
     )
-    r = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
-        json={"model": LLM_MODEL, "max_tokens": 500, "temperature": 0.2,
-              "response_format": {"type": "json_object"},
-              "messages": [{"role": "user", "content": prompt}]},
-        timeout=60,
-    )
-    r.raise_for_status()
-    text = r.json()["choices"][0]["message"]["content"]
+    text = ""
+    last_err = ""
+    # Try the main model first, then a smaller fallback. For each, try with strict JSON mode
+    # and low reasoning effort first, then plain, in case the model rejects those options.
+    for model in dict.fromkeys([LLM_MODEL, "openai/gpt-oss-20b"]):
+        for extras in ({"response_format": {"type": "json_object"}, "reasoning_effort": "low"}, {}):
+            r = requests.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+                json={"model": model, "max_tokens": 2000, "temperature": 0.2,
+                      "messages": [{"role": "user", "content": prompt}], **extras},
+                timeout=90,
+            )
+            if r.ok:
+                text = r.json()["choices"][0]["message"].get("content") or ""
+                if "{" in text and "}" in text:
+                    break
+                last_err = f"{model}: no JSON in reply"
+            else:
+                last_err = f"{model}: {r.status_code} {r.text[:150]}"
+        if "{" in text and "}" in text:
+            break
+    if not ("{" in text and "}" in text):
+        raise RuntimeError(f"Groq categorize failed ({last_err})")
     data = json.loads(text[text.index("{"): text.rindex("}") + 1])
     data.setdefault("title", "Untitled reel")
     data.setdefault("category", "Uncategorized")
