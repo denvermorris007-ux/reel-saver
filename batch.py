@@ -66,8 +66,9 @@ def tg_confirm(update_id: int) -> None:
 
 # ---------- Pipeline ----------
 def download_audio(url: str, out_dir: Path) -> Path:
-    cmd = ["yt-dlp", "-x", "--audio-format", "mp3", "--audio-quality", "5",
-           "--no-playlist", "-o", str(out_dir / "audio.%(ext)s")]
+    # No ffmpeg needed: grab the audio stream as-is (m4a/mp4/webm), Groq accepts these directly.
+    cmd = ["yt-dlp", "-f", "bestaudio/best", "--no-playlist",
+           "-o", str(out_dir / "audio.%(ext)s")]
     if COOKIES_FILE:
         cmd += ["--cookies", COOKIES_FILE]
     cmd.append(url)
